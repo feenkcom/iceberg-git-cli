@@ -55,14 +55,17 @@ IceGitCliLocalBranch >> incomingCommitsFrom: aRemote [
 
 { #category : #testing }
 IceGitCliLocalBranch >> isCurrentHead [
-	| gitDir |
-	
-	gitDir := repository location / '.git'.
-	^ (gitDir / 'HEAD') contents trimRight = ('ref: refs/heads/', name) and:
-		[ commit notNil and:
-		[ | branchRefsHeads |
-		branchRefsHeads := gitDir / 'refs' / 'heads' / name.
-		branchRefsHeads exists not or: [ branchRefsHeads contents trimRight = commit id ] ] ]
+    | gitDir |
+    gitDir := repository location / '.git'.
+    gitDir isFile ifTrue: [
+        ^ (repository runGitWithArgs: #('rev-parse' '--symbolic-full-name' 'HEAD')) first = ('refs/heads/', name)
+            and: [ commit notNil and: [
+                (repository runGitWithArgs: #('rev-parse' 'HEAD')) first = commit id ] ] ].
+    ^ (gitDir / 'HEAD') contents trimRight = ('ref: refs/heads/', name) and:
+        [ commit notNil and:
+        [ | branchRefsHeads |
+        branchRefsHeads := gitDir / 'refs' / 'heads' / name.
+        branchRefsHeads exists not or: [ branchRefsHeads contents trimRight = commit id ] ] ]
 ]
 
 { #category : #'API - remotes' }
