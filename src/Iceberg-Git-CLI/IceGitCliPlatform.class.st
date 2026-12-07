@@ -23,7 +23,7 @@ Class {
 		'announcer'
 	],
 	#classVars : [
-		'current'
+		'Current'
 	],
 	#category : #'Iceberg-Git-CLI-Support'
 }
@@ -32,14 +32,24 @@ Class {
 IceGitCliPlatform class >> current [
 	<gtExample>
 
-	^ current ifNil: [ current := self new ]
+	^ Current ifNil: [ Current := self new ]
+]
+
+{ #category : #initialization }
+IceGitCliPlatform class >> initialize [
+	SessionManager default registerNetworkClassNamed: self name
 ]
 
 { #category : #accessing }
 IceGitCliPlatform class >> reset [
 	<gtExample>
 
-	current := nil
+	Current := nil
+]
+
+{ #category : #'system startup' }
+IceGitCliPlatform class >> startUp: resuming [
+	resuming ifTrue: [ self reset ]
 ]
 
 { #category : #private }
