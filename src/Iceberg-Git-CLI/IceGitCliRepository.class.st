@@ -182,6 +182,15 @@ IceGitCliRepository >> codeDirectory [
 		ifFalse: [ IceLocalRepositoryMissing signalFor: self ]
 ]
 
+{ #category : #commits }
+IceGitCliRepository >> commitCountAheadOfRef: aRef [
+	^ (self
+		runGitWithArgs: {'rev-list'.
+				'--count'.
+				aRef , '..HEAD'.
+				'--'}) first asInteger
+]
+
 { #category : #'private - commits' }
 IceGitCliRepository >> commitFromGitCommit: commitIdString [
 	| lines |
@@ -226,6 +235,14 @@ IceGitCliRepository >> commits: args [
 	^ commits
 ]
 
+{ #category : #accessing }
+IceGitCliRepository >> commitsAheadOfRef: aRef [
+	^ (self
+		runGitWithArgs: {'rev-list'.
+				aRef , '..HEAD'.
+				'--'}) collect: [ :anId | self commitFromGitCommit: anId ]
+]
+
 { #category : #'private - commits' }
 IceGitCliRepository >> commitsFromIds: idCollection [
 	| lines range commits idSet |
@@ -248,6 +265,14 @@ IceGitCliRepository >> commitsFromIds: idCollection [
 	idCollection size > 1
 		ifTrue: [ commits := commits , (self commitsFromIds: { idCollection last }) ].
 	^ commits
+]
+
+{ #category : #accessing }
+IceGitCliRepository >> commitsIncomingFromRef: aRef [
+	^ (self
+		runGitWithArgs: {'rev-list'.
+				'HEAD..' , aRef.
+				'--'}) collect: [ :anId | self commitFromGitCommit: anId ]
 ]
 
 { #category : #'API - accessing' }
@@ -374,6 +399,25 @@ IceGitCliRepository >> getStatusByFile [
 ]
 
 { #category : #accessing }
+IceGitCliRepository >> gitConfigValuesAt: aKey [
+	| executor bytes |
+	executor := IceGitCliPlatform current executor.
+	self validLocation.
+	executor repository: self.
+	bytes := [ executor
+			runGitRawWithArgs: {'config'.
+					'--null'.
+					'--get-all'.
+					aKey}
+			for: #gitConfigValuesAt: ]
+			on: GtGitCliCommandError
+			do: [ :anError | 
+				anError exitCode = 1 ifTrue: [ ^ #() ].
+				anError pass ].
+	^ (Character null split: bytes utf8Decoded) allButLast
+]
+
+{ #category : #accessing }
 IceGitCliRepository >> gitVersion [
 	<gtExample>
 	<noTest>
@@ -396,6 +440,26 @@ IceGitCliRepository >> handleLibgitError: aBlock [
 		ifFalse: [ IceGitCliCallsLibgitFFI signal ].
 
 	aBlock value.
+]
+
+{ #category : #testing }
+IceGitCliRepository >> hasFullRefNamed: aRef [
+	[ self
+		runGitWithArgs: {'show-ref'.
+				'--verify'.
+				'--quiet'.
+				aRef} ]
+		on: GtGitCliCommandError
+		do: [ :anError | 
+			anError exitCode = 1 ifTrue: [ ^ false ].
+			anError pass ].
+	^ true
+]
+
+{ #category : #status }
+IceGitCliRepository >> hasStagedChanges [
+	^ (self runGitWithArgs: #('diff' '--cached' '--name-only' '--no-ext-diff' '--'))
+		isNotEmpty
 ]
 
 { #category : #'API - accessing' }
@@ -480,6 +544,34 @@ IceGitCliRepository >> isMissing [
 { #category : #testing }
 IceGitCliRepository >> isValid [
 	^ self isMissing not
+]
+
+{ #category : #testing }
+IceGitCliRepository >> isValidFullRefName: aRef [
+	[ self
+		runGitWithArgs: {'check-ref-format'.
+				aRef} ]
+		on: GtGitCliCommandError
+		do: [ :anError | 
+			anError exitCode = 1 ifTrue: [ ^ false ].
+			anError pass ].
+	^ true
+]
+
+{ #category : #testing }
+IceGitCliRepository >> linkedWorktreeBranchName [
+	| directories headRef prefix |
+	(self location / '.git') isFile ifFalse: [ ^ nil ].
+	directories := self
+			runGitWithArgs: #('rev-parse' '--absolute-git-dir' '--path-format=absolute' '--git-common-dir').
+	directories first = directories second ifTrue: [ ^ nil ].
+	headRef := [ (self runGitWithArgs: #('symbolic-ref' '--quiet' 'HEAD')) first ]
+			on: GtGitCliCommandError
+			do: [ :anError | 
+				anError exitCode = 1 ifTrue: [ ^ nil ].
+				anError pass ].
+	prefix := 'refs/heads/'.
+	^ (headRef beginsWith: prefix) ifTrue: [ headRef allButFirst: prefix size ]
 ]
 
 { #category : #'API - branches' }
