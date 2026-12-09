@@ -31,8 +31,12 @@ IceGitCliCommit >> fileSystem [
 
 { #category : #testing }
 IceGitCliCommit >> isCurrentHead [
-
-	^ (repository location / '.git' / 'HEAD') contents trimRight = id
+    | gitMetadata headFile |
+    gitMetadata := repository location / '.git'.
+    headFile := gitMetadata isFile
+        ifTrue: [ (repository runGitWithArgs: #('rev-parse' '--path-format=absolute' '--git-path' 'HEAD')) first asFileReference ]
+        ifFalse: [ gitMetadata / 'HEAD' ].
+    ^ headFile contents trimRight = id
 ]
 
 { #category : #accessing }

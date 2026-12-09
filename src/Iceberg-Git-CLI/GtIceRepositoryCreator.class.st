@@ -29,9 +29,7 @@ GtIceRepositoryCreator class >> fromUrl: aUrl to: aFileReference [
 
 { #category : #private }
 GtIceRepositoryCreator class >> isGitRoot: aReference [
-	^ aReference isDirectory
-		and: [ (aReference directoriesMatching: '.git') notEmpty
-				and: [ (aReference / '.git' / 'config') exists ] ]
+    ^ IceRepositoryCreator isGitRoot: aReference
 ]
 
 { #category : #public }
@@ -73,18 +71,30 @@ GtIceRepositoryCreator >> addPropertiesFileTo: aRepository [
 
 { #category : #accessing }
 GtIceRepositoryCreator >> cloneRepository [
-	location := self locationToUse.
-	self executeGitClone.
-	repository location: location.
+    | existing requestedBranch |
+    location := self locationToUse.
+    (location / '.git') isFile ifTrue: [
+        existing := IceGitCliRepository on: location.
+        (existing origin referencesSameRemoteLocationAs: self remoteToUse)
+            ifFalse: [ self error: 'Unexpected remote for linked worktree at ', location fullName ].
+        requestedBranch := branchName.
+        (requestedBranch notNil and: [
+            (existing commitishNamed: requestedBranch) commit id ~= existing headCommit id ])
+                ifTrue: [ self error: 'Unexpected commit for linked worktree at ', location fullName ].
+        branchName := nil.
+        ^ [ self addLocalRepository ] ensure: [ branchName := requestedBranch ] ].
 
-	branchName ifNotNil: [ repository switchToCommitishNamed: branchName ].
-	repository pluginManager repositoryWillBeCreated: repository.
+    self executeGitClone.
+    repository location: location.
 
-	self doEnsureProject.
-	repository workingCopy initializePackagesFromRepository.
+    branchName ifNotNil: [ repository switchToCommitishNamed: branchName ].
+    repository pluginManager repositoryWillBeCreated: repository.
 
-	repository pluginManager repositoryWasCreated: repository.
-	^ repository
+    self doEnsureProject.
+    repository workingCopy initializePackagesFromRepository.
+
+    repository pluginManager repositoryWasCreated: repository.
+    ^ repository
 ]
 
 { #category : #accessing }
